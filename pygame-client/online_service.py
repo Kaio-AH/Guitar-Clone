@@ -72,16 +72,36 @@ def search_spotify(query: str, limit: int = 12) -> list[dict]:
     sp = _spotify_client()
     last_error = None
     results = None
+    safe_limit = max(1, min(int(limit or 10), 10))
     for attempt in range(1, 4):
         try:
-            results = sp.search(q=query, limit=limit, type="track")
+            results = sp.search(q=query, limit=safe_limit, type="track")
             break
-        except (requests.exceptions.RequestException, spotipy.SpotifyException) as exc:
+        except spotipy.SpotifyException as exc:
+            last_error = exc
+            status = getattr(exc, "http_status", None)
+            msg = str(exc).lower()
+            if status == 400 and "invalid limit" in msg and safe_limit > 10:
+                safe_limit = 10
+                continue
+            if attempt < 3:
+                time.sleep(0.5)
+        except requests.exceptions.RequestException as exc:
             last_error = exc
             if attempt < 3:
                 time.sleep(0.5)
     if results is None:
-        raise OnlineServiceError(f"Falha ao buscar no Spotify: {last_error}")
+        # Fallback for Spotify dev-mode apps where search limit>10 can return 400
+        if isinstance(last_error, spotipy.SpotifyException):
+            status = getattr(last_error, "http_status", None)
+            msg = str(last_error).lower()
+            if status == 400 and "invalid limit" in msg and safe_limit != 10:
+                try:
+                    results = sp.search(q=query, limit=10, type="track")
+                except Exception as exc:  # noqa: BLE001
+                    last_error = exc
+        if results is None:
+            raise OnlineServiceError(f"Falha ao buscar no Spotify: {last_error}")
 
     tracks = []
     for item in results.get("tracks", {}).get("items", []):

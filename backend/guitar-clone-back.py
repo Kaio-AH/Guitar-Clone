@@ -567,6 +567,7 @@ def search_spotify():
     
     query = request.args.get('q', '')
     limit = int(request.args.get('limit', 10))
+    limit = max(1, min(limit, 10))
     
     if not query:
         return jsonify({
