@@ -79,9 +79,10 @@ Vite em `http://localhost:5173` e o cliente PyGame consome a API na porta 5000.
 
 #### Opção rápida: executável v3 (Windows)
 
-Na aba [Releases](https://github.com/Kaio-AH/Guitar-Clone/releases), baixe `GuitarClone-v3-windows.zip`, extraia e execute `GuitarClone.exe`.
+Na aba [Releases](https://github.com/Kaio-AH/Guitar-Clone/releases), baixe a versão mais recente (`GuitarClone-v3.1.5-windows.zip`), extraia e execute `GuitarClone.exe`.
 
 - **Online embutido (v3):** busca no Spotify e download/análise do YouTube funcionam no próprio executável (usa `yt-dlp` + `ffmpeg` embutido + análise local `librosa`).
+- **Correção v3.1.5:** a busca no Spotify usa no máximo 10 resultados por requisição, limite aceito por apps em Development Mode; em caso de `HTTP 400 (Invalid limit)`, o cliente repete a busca automaticamente com esse limite.
 - **Offline:** demo (`F2`) e upload/análise local (`U`) continuam funcionando.
 - **Configurar Spotify no app:** clique em `CONFIG` (ou pressione `C`) na tela de busca. O jogo ensina onde pegar o Client ID/Secret no Spotify Developer Dashboard e salva automaticamente em `%LOCALAPPDATA%\GuitarClone\.env`. Se já existir `.env` com credenciais, o jogo detecta e usa.
 - **Configuração manual (opcional):** crie `%LOCALAPPDATA%\GuitarClone\.env` com `SPOTIFY_CLIENT_ID` e `SPOTIFY_CLIENT_SECRET` (modelo: `backend/.env.example`).
@@ -442,8 +443,9 @@ inteligência artificial, conforme declarado abaixo.
 > **Ferramenta:** OpenCode, com o modelo Big Pickle (assistente de código).  
 > **Finalidade:** apoio na implementação e refatoração do cliente PyGame e do
 > backend Flask, na escrita e revisão da documentação e na investigação/correção
-> de problemas técnicos (por exemplo, o retry da busca no Spotify e o cache de
-> downloads do YouTube).  
+> de problemas técnicos (por exemplo, o retry da busca no Spotify, o limite de
+> resultados exigido por apps em Development Mode e o cache de downloads do
+> YouTube).  
 > **Arquivos afetados:** `backend/guitar-clone-back.py`, `pygame-client/*.py`,
 > `README.md`, `backend/README.md`.  
 > Todo o código gerado com apoio de IA foi revisado, executado e testado pelo
@@ -518,6 +520,7 @@ No WSL, `YT_COOKIES_BROWSER` não enxerga o Chrome do Windows; exporte um
 | `HTTP 403: Forbidden` no download | YouTube bloqueando acesso anônimo: configure `YT_COOKIES_FILE`/`YT_COOKIES_BROWSER`, ou use upload/demo |
 | `WinError 5` / `Unable to rename file` | Duas requisições baixavam a mesma música ao mesmo tempo. O backend serializa o download e reaproveita o `.mp3` já baixado |
 | Busca retorna erro | Spotify não configurado, credenciais inválidas ou rede instável (o backend tenta 3 vezes; veja `backend/README.md`) |
+| `HTTP 400 Invalid limit` na busca | App Spotify em Development Mode rejeita `limit` maior que 10. Atualize para a v3.1.5 ou use um cliente que limite a 10 resultados (a versão atual já faz o fallback automático) |
 | Porta 5000 ocupada | Encerre o processo antigo (`Get-NetTCPConnection -LocalPort 5000` no PowerShell, `lsof -i :5000` no WSL) |
 | Sem áudio no WSL | Verifique WSLg (Windows 11) ou rode o cliente no Windows apontando para o backend no WSL |
 | Janela não abre no WSL | Windows 10 exige X server; prefira Windows 11/WSLg ou rode o cliente no Windows |
