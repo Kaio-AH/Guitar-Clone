@@ -16,14 +16,19 @@ source.dir = .
 source.include_exts = py,png,jpg,jpeg,ttf,ogg,wav,json
 
 # (list) Source files/dirs to exclude
-source.exclude_dirs = __pycache__, .venv, build, dist, .git, .buildozer, bin
+source.exclude_dirs = __pycache__, .venv, build, dist, .git, .buildozer, bin, p4a-recipes
 
 # (str) Application versioning (method 1)
-version = 0.1.0
+version = 3.2.0
 
 # (list) Application requirements
 # Fase 0: apenas demo offline + UI. Spotify/YouTube/analise entram na Fase 2.
-requirements = python3,pygame,requests
+# `requests` fica de fora: os modulos que o usam fazem import tardio, e a demo
+# nao acessa a rede. Isso tambem evita wheels nativas Android no build.
+requirements = python3,pygame
+
+# (str) Directory with local python-for-android recipes (patches included).
+p4a.local_recipes = ./p4a-recipes
 
 # (str) Presplash background color
 presplash.color = #0b0c15

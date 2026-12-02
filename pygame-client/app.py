@@ -8,7 +8,6 @@ import traceback
 from dataclasses import dataclass, field
 
 import pygame
-import requests
 
 from api import ApiError, BackendAPI
 from mock_api import MockApiError, MockBackendAPI
@@ -114,14 +113,23 @@ class TrackData:
     tempo: float = 0.0
 
 
+def _requests_error_types(*names: str) -> tuple[type[BaseException], ...]:
+    """Tipos de erro do requests, sem exigir o pacote (APK da Fase 0 e offline)."""
+    try:
+        import requests
+    except ImportError:
+        return ()
+    return tuple(getattr(requests.exceptions, name) for name in names)
+
+
 def friendly_error(exc: BaseException, offline: bool = False) -> str:
     if isinstance(exc, MockApiError):
         return str(exc)
-    if isinstance(exc, requests.exceptions.ConnectionError):
+    if isinstance(exc, _requests_error_types("ConnectionError")):
         if offline:
             return "Modo offline: recursos online indisponíveis. Use F2 (demo) ou arquivos em cache."
         return "Backend indisponível. Verifique sua conexão ou inicie o backend local."
-    if isinstance(exc, requests.exceptions.Timeout):
+    if isinstance(exc, _requests_error_types("Timeout")):
         return "O backend demorou demais para responder. Tente novamente."
     return str(exc) or exc.__class__.__name__
 

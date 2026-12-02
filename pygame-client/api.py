@@ -3,9 +3,7 @@ from __future__ import annotations
 
 import os
 import re
-from typing import Callable
-
-import requests
+from typing import Any, Callable
 
 from config import BACKEND_URL, CACHE_DIR, OFFLINE_MODE
 
@@ -20,12 +18,15 @@ class ApiError(Exception):
 
 class BackendAPI:
     def __init__(self, base_url: str = BACKEND_URL) -> None:
+        # Import tardio: a Fase 0 Android roda offline e nao embarca requests.
+        import requests
+
         self.base_url = base_url.rstrip("/")
         self.session = requests.Session()
         self.session.headers.update({"User-Agent": "GuitarClonePyGame/1.0"})
         self.offline = bool(OFFLINE_MODE)
 
-    def _json(self, response: requests.Response) -> dict:
+    def _json(self, response: Any) -> dict:
         try:
             data = response.json()
         except ValueError:
