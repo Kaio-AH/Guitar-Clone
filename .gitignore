@@ -36,3 +36,9 @@ Thumbs.db
 # PyInstaller (pygame-client)
 pygame-client/build/
 pygame-client/dist/
+
+# Android / Buildozer (pygame-client)
+pygame-client/.buildozer/
+pygame-client/bin/
+*.apk
+*.aab

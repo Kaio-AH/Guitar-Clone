@@ -12,6 +12,7 @@ from config import (
     BORDER,
     DIFFICULTY_LABELS,
     GOLD,
+    HEIGHT,
     LANE_ALT_KEYS,
     LANE_COLORS,
     LANE_KEYS,
@@ -33,10 +34,12 @@ from highway import (
     TOP_WIDTH,
     depth_at_y,
     lane_center_x,
+    lane_edges,
     note_radius_at,
     width_at_y,
     y_for_time,
 )
+from platform_layer import IS_ANDROID
 from ui import (
     clamp,
     dim,
@@ -51,6 +54,8 @@ READY_BTN = pygame.Rect(520, 486, 240, 48)
 PAUSE_RESUME = pygame.Rect(490, 330, 300, 46)
 PAUSE_RESTART = pygame.Rect(490, 388, 300, 46)
 PAUSE_MENU = pygame.Rect(490, 446, 300, 46)
+# Botao de pausa visivel durante a musica no Android.
+TOUCH_PAUSE = pygame.Rect(1072, 14, 130, 46)
 
 _KEY_TO_LANE = {getattr(pygame, f"K_{k}"): i for i, k in enumerate(LANE_KEYS)}
 _KEY_TO_LANE.update({getattr(pygame, f"K_{k}"): i for i, k in enumerate(LANE_ALT_KEYS)})
@@ -58,6 +63,14 @@ _KEY_TO_LANE.update({getattr(pygame, f"K_{k}"): i for i, k in enumerate(LANE_ALT
 
 def _lane_for_key(key: int) -> int | None:
     return _KEY_TO_LANE.get(key)
+
+
+def _lane_for_x(x: float, lanes: int) -> int:
+    """Converte a posicao X do toque na lane correspondente (borda = lane mais proxima)."""
+    width = width_at_y(RECEPTOR_Y)
+    left = CX - width / 2.0
+    index = int((x - left) / (width / lanes))
+    return max(0, min(lanes - 1, index))
 
 
 # ------------------------------------------------------------------ desenho
@@ -77,10 +90,25 @@ def draw_game(surface: pygame.Surface, app, now: int) -> None:
     _draw_popups(layer, session)
     _draw_receptors(layer, session, now)
     surface.blit(layer, (shake_x, 0))
+    if IS_ANDROID and session.phase in ("countdown", "playing"):
+        _draw_touch_zones(surface, session)
 
     _draw_hud(surface, session)
     _draw_combo_banner(surface, session)
     _draw_overlays(surface, app, session, now)
+
+
+def _draw_touch_zones(surface: pygame.Surface, session) -> None:
+    """Faixas translucidas na base para o jogador ver onde tocar."""
+    for lane in range(session.lanes):
+        left, right = lane_edges(lane, BOTTOM_Y, session.lanes)
+        rect = pygame.Rect(int(left) + 8, RECEPTOR_Y + 20, int(right - left) - 16, BOTTOM_Y - RECEPTOR_Y - 26)
+        if rect.width <= 0 or rect.height <= 0:
+            continue
+        glow = pygame.Surface(rect.size, pygame.SRCALPHA)
+        pygame.draw.rect(glow, (*LANE_COLORS[lane], 26), glow.get_rect(), border_radius=14)
+        pygame.draw.rect(glow, (*LANE_COLORS[lane], 80), glow.get_rect(), width=2, border_radius=14)
+        surface.blit(glow, rect.topleft)
 
 
 def _draw_highway(layer: pygame.Surface, session) -> None:
@@ -291,7 +319,11 @@ def _draw_hud(surface: pygame.Surface, session) -> None:
     panel(surface, pygame.Rect(972, 14, 82, 46), (18, 15, 28), 9, mix(ORANGE, (20, 20, 30), 0.55))
     text(surface, "MULT", 8, MUTED, (1013, 27), "center", bold=True)
     text(surface, f"{session.multiplier}x", 19, ORANGE, (1013, 43), "center", bold=True)
-    text(surface, "ESC pausa", 9, (99, 102, 130), (WIDTH - 24, 62), "topright", bold=True)
+    if IS_ANDROID:
+        panel(surface, TOUCH_PAUSE, (18, 15, 28), 10, mix(ACCENT, (20, 20, 30), 0.45))
+        text(surface, "PAUSA", 12, TEXT, TOUCH_PAUSE.center, "center", bold=True)
+    else:
+        text(surface, "ESC pausa", 9, (99, 102, 130), (WIDTH - 24, 62), "topright", bold=True)
 
 
 def _draw_combo_banner(surface: pygame.Surface, session) -> None:
@@ -329,7 +361,7 @@ def _draw_overlays(surface: pygame.Surface, app, session, now: int) -> None:
         text(surface, truncate(session.title, 17, 500, True), 17, ACCENT_3, (WIDTH // 2, box.y + 64), "center", bold=True)
         text(surface, f"{DIFFICULTY_LABELS.get(session.difficulty, session.difficulty.upper())}  ·  {session.total_notes} notas", 11, MUTED, (WIDTH // 2, box.y + 88), "center")
 
-        text(surface, "TECLAS", 9, MUTED, (WIDTH // 2, box.y + 120), "center", bold=True)
+        text(surface, "TECLAS" if not IS_ANDROID else "LANES", 9, MUTED, (WIDTH // 2, box.y + 120), "center", bold=True)
         total_width = session.lanes * 74
         start_x = WIDTH // 2 - total_width // 2 + 37
         for lane in range(session.lanes):
@@ -337,17 +369,21 @@ def _draw_overlays(surface: pygame.Surface, app, session, now: int) -> None:
             color = LANE_COLORS[lane]
             pygame.draw.circle(surface, (8, 8, 14), (x, box.y + 158), 24)
             pygame.draw.circle(surface, color, (x, box.y + 158), 24, 4)
-            text(surface, LANE_LABELS[lane], 16, (255, 255, 255), (x, box.y + 158), "center", bold=True)
+            if not IS_ANDROID:
+                text(surface, LANE_LABELS[lane], 16, (255, 255, 255), (x, box.y + 158), "center", bold=True)
 
-        text(surface, "A S D J K   ou   1 2 3 4 5", 11, (108, 111, 140), (WIDTH // 2, box.y + 192), "center", bold=True)
+        hint_keys = "A S D J K   ou   1 2 3 4 5" if not IS_ANDROID else "Toque na lane correspondente na base"
+        text(surface, hint_keys, 11, (108, 111, 140), (WIDTH // 2, box.y + 192), "center", bold=True)
         text(surface, "Segure as notas compridas para completar os holds.", 11, MUTED, (WIDTH // 2, box.y + 214), "center")
         if app.audio_error:
             text(surface, "Audio indisponivel: o jogo segue sem som.", 10, RED, (WIDTH // 2, box.y + 238), "center", bold=True)
         hovered = getattr(app, "hover_ready", False)
         gradient_button(surface, READY_BTN, (34, 197, 94) if not hovered else (54, 217, 114), (22, 163, 74), 13)
-        text(surface, "COMECAR  [ESPACO]", 14, (255, 255, 255), READY_BTN.center, "center", bold=True)
-        text(surface, "ESPACO ou clique no botao", 9, (120, 130, 150), (WIDTH // 2, box.y + 392), "center")
-        text(surface, "ESC volta ao menu", 9, (96, 100, 126), (WIDTH // 2, box.y + 406), "center")
+        text(surface, "COMECAR" if IS_ANDROID else "COMECAR  [ESPACO]", 14, (255, 255, 255), READY_BTN.center, "center", bold=True)
+        start_hint = "Toque no botao para comecar" if IS_ANDROID else "ESPACO ou clique no botao"
+        back_hint = "Botao voltar retorna ao menu" if IS_ANDROID else "ESC volta ao menu"
+        text(surface, start_hint, 9, (120, 130, 150), (WIDTH // 2, box.y + 392), "center")
+        text(surface, back_hint, 9, (96, 100, 126), (WIDTH // 2, box.y + 406), "center")
 
     elif session.phase == "countdown":
         dim(surface, 70)
@@ -363,9 +399,9 @@ def _draw_overlays(surface: pygame.Surface, app, session, now: int) -> None:
         panel(surface, box, (10, 10, 18), 18, (52, 52, 80), 1)
         text(surface, "PAUSA", 30, TEXT, (WIDTH // 2, box.y + 26), "center", bold=True)
         text(surface, truncate(session.title, 13, 350), 13, MUTED, (WIDTH // 2, box.y + 66), "center")
-        _pause_button(surface, PAUSE_RESUME, "CONTINUAR  [ESC]", app, "hover_pause_resume", True)
-        _pause_button(surface, PAUSE_RESTART, "REINICIAR  [R]", app, "hover_pause_restart")
-        _pause_button(surface, PAUSE_MENU, "NOVA MUSICA  [M]", app, "hover_pause_menu")
+        _pause_button(surface, PAUSE_RESUME, "CONTINUAR" if IS_ANDROID else "CONTINUAR  [ESC]", app, "hover_pause_resume", True)
+        _pause_button(surface, PAUSE_RESTART, "REINICIAR" if IS_ANDROID else "REINICIAR  [R]", app, "hover_pause_restart")
+        _pause_button(surface, PAUSE_MENU, "NOVA MUSICA" if IS_ANDROID else "NOVA MUSICA  [M]", app, "hover_pause_menu")
         text(surface, f"PONTOS {session.score:,}".replace(",", "."), 10, MUTED, (WIDTH // 2, box.y + 314), "center", bold=True)
 
 
@@ -381,10 +417,56 @@ def _pause_button(surface: pygame.Surface, rect: pygame.Rect, label: str, app, h
 
 
 # ------------------------------------------------------------------ input
+def _touch_pos(event) -> tuple[float, float]:
+    return event.x * WIDTH, event.y * HEIGHT
+
+
+def _handle_touch(app, session, event) -> None:
+    """Toque com suporte a multitouch: um dedo por lane, solta no FINGERUP."""
+    if event.type == pygame.FINGERDOWN:
+        pos = _touch_pos(event)
+        ticks = pygame.time.get_ticks()
+        if TOUCH_PAUSE.collidepoint(pos) and session.phase in ("countdown", "playing"):
+            app.toggle_pause()
+            app.touch_lanes[event.finger_id] = -1
+            return
+        if session.phase == "ready":
+            if READY_BTN.collidepoint(pos):
+                session.start_countdown()
+            return
+        if session.phase == "paused":
+            if PAUSE_RESUME.collidepoint(pos):
+                app.toggle_pause()
+            elif PAUSE_RESTART.collidepoint(pos):
+                app.restart_game()
+            elif PAUSE_MENU.collidepoint(pos):
+                app.back_to_search()
+            return
+        if session.phase == "playing":
+            lane = _lane_for_x(pos[0], session.lanes)
+            app.touch_lanes[event.finger_id] = lane
+            session.key_down(lane, ticks)
+        return
+
+    if event.type == pygame.FINGERUP:
+        lane = app.touch_lanes.pop(event.finger_id, None)
+        if lane is not None and lane >= 0:
+            session.key_up(lane, pygame.time.get_ticks())
+
+
 def handle_game_event(app, event: pygame.event.Event) -> None:
     session = app.game
     if session is None:
         return
+
+    if IS_ANDROID:
+        # O SDL tambem emite mouse sintetico a partir do toque: no gameplay
+        # usamos apenas FINGER* para nao contar a mesma nota duas vezes.
+        if event.type in (pygame.FINGERDOWN, pygame.FINGERUP):
+            _handle_touch(app, session, event)
+            return
+        if event.type in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEMOTION):
+            return
 
     if event.type == pygame.KEYDOWN:
         if event.key == pygame.K_ESCAPE:

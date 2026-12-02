@@ -12,6 +12,7 @@ import requests
 
 from api import ApiError, BackendAPI
 from mock_api import MockApiError, MockBackendAPI
+from platform_layer import IS_ANDROID, back_key, create_screen, mixer_buffer_size
 from config import (
     ACCENT,
     ACCENT_2,
@@ -162,7 +163,7 @@ def _ensure_playable(path: str) -> str:
 class App:
     def __init__(self, demo: bool = False, backend_url: str = BACKEND_URL, headless: bool = False) -> None:
         try:
-            pygame.mixer.pre_init(44100, -16, 2, 512)
+            pygame.mixer.pre_init(44100, -16, 2, mixer_buffer_size())
         except Exception:
             pass
         pygame.init()
@@ -171,19 +172,17 @@ class App:
         except Exception:
             pass
         pygame.display.set_caption(TITLE)
-        flags = pygame.RESIZABLE
-        if not headless:
-            flags |= pygame.SCALED
-        try:
-            self.screen = pygame.display.set_mode((WIDTH, HEIGHT), flags)
-        except pygame.error:
-            self.screen = pygame.display.set_mode((WIDTH, HEIGHT))
+        self.screen = create_screen(WIDTH, HEIGHT, headless)
         try:
             pygame.display.set_icon(_make_icon())
         except Exception:
             pass
         pygame.key.set_repeat(0)
-        pygame.key.start_text_input()
+        if IS_ANDROID:
+            # No celular o teclado virtual so aparece quando um campo tem foco.
+            pygame.mouse.set_visible(False)
+        else:
+            pygame.key.start_text_input()
 
         self.clock = pygame.time.Clock()
         self.running = True
@@ -228,9 +227,13 @@ class App:
         self.hover_new = False
         self.hover_settings_save = False
         self.hover_settings_close = False
+        # finger_id -> lane, usado pelos controles de toque no gameplay.
+        self.touch_lanes: dict[int, int] = {}
 
         self.demo_on_start = demo
         self.demo_title = DEMO_TITLE
+        if IS_ANDROID:
+            self.toast_message("Prototipo Android: toque em DEMO para jogar.", ACCENT_3)
 
     # ------------------------------------------------------------------ loop
     def run(self) -> None:
@@ -283,13 +286,16 @@ class App:
             lines = wrap(f"{exc.__class__.__name__}: {exc}", 12, 760)
             for index, line in enumerate(lines[:5]):
                 text(self.screen, line, 12, (220, 200, 210), (WIDTH // 2, 336 + index * 20), "center")
-            text(self.screen, "Pressione ESC para sair", 12, MUTED, (WIDTH // 2, 500), "center", bold=True)
+            hint = "Toque na tela para sair" if IS_ANDROID else "Pressione ESC para sair"
+            text(self.screen, hint, 12, MUTED, (WIDTH // 2, 500), "center", bold=True)
             pygame.display.flip()
             clock = pygame.time.Clock()
             deadline = pygame.time.get_ticks() + 15000
             while pygame.time.get_ticks() < deadline:
                 for event in pygame.event.get():
                     if event.type == pygame.QUIT:
+                        return
+                    if event.type in (pygame.FINGERDOWN, pygame.MOUSEBUTTONDOWN):
                         return
                     if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
                         return
@@ -307,6 +313,16 @@ class App:
             if event.type == pygame.QUIT:
                 self.running = False
                 return
+            if IS_ANDROID and event.type == pygame.KEYDOWN and event.key == back_key():
+                if not self.settings.open and self.state == "search" and not self.search.focused:
+                    self.running = False
+                    return
+                # Reaproveita o comportamento do ESC em todas as telas.
+                event = pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_ESCAPE, "mod": 0, "unicode": ""})
+            if event.type == getattr(pygame, "APP_WILLENTERBACKGROUND", -1):
+                if self.state == "game" and self.game is not None and self.game.phase == "playing":
+                    self.toggle_pause()
+                continue
             if event.type == pygame.KEYDOWN and event.key == pygame.K_F11:
                 try:
                     pygame.display.toggle_fullscreen()
@@ -442,6 +458,10 @@ class App:
         self.settings.open = False
         self.hover_settings_save = False
         self.hover_settings_close = False
+        try:
+            pygame.key.stop_text_input()
+        except pygame.error:
+            pass
 
     def save_settings(self) -> None:
         client_id = self.settings.client_id.strip()

@@ -24,6 +24,7 @@ from config import (
     TEXT,
     WIDTH,
 )
+from platform_layer import IS_ANDROID
 from ui import (
     Starfield,
     clamp,
@@ -215,8 +216,13 @@ def _draw_empty(surface: pygame.Surface, app) -> None:
     box = pygame.Rect(300, 306, 680, 310)
     panel(surface, box, (10, 11, 20), 18, None)
     draw_pick(surface, (box.centerx, box.y + 92), 84, ACCENT, (230, 230, 250))
-    text(surface, "PROCURE UMA MUSICA PARA COMECAR", 19, TEXT, (box.centerx, box.y + 168), "center", bold=True)
-    if app.offline_mode and app.backend_status != "embedded":
+    title = "TOQUE EM DEMO PARA COMECAR" if IS_ANDROID else "PROCURE UMA MUSICA PARA COMECAR"
+    text(surface, title, 19, TEXT, (box.centerx, box.y + 168), "center", bold=True)
+    if IS_ANDROID:
+        msg = "Prototipo Android: a faixa DEMO roda offline, sem backend."
+        msg2 = "Busca Spotify e upload de arquivo chegam nas proximas fases."
+        msg3 = "Arraste o dedo entre as lanes e segure para completar os holds."
+    elif app.offline_mode and app.backend_status != "embedded":
         msg = "Modo offline: busca Spotify/YouTube indisponÃ­vel, mas upload local funciona."
         msg2 = "Pressione U para analisar um arquivo local, ou F2 para a demo."
         msg3 = "Clique em CONFIG para salvar suas credenciais Spotify no .env local."

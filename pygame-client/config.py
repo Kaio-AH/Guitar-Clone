@@ -5,6 +5,8 @@ import os
 import shutil
 import sys
 
+import platform_layer
+
 
 def is_frozen() -> bool:
     return bool(getattr(sys, "frozen", False))
@@ -23,11 +25,7 @@ def get_asset_dir() -> str:
 
 
 def get_user_data_dir() -> str:
-    if os.name == "nt":
-        root = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
-    else:
-        root = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
-    path = os.path.join(root, "GuitarClone")
+    path = platform_layer.user_data_root()
     os.makedirs(path, exist_ok=True)
     return path
 
